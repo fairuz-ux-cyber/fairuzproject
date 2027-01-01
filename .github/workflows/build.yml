@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - name: Unzip project
+        run: unzip -q -o FairuzCloner.zip
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -23,19 +26,18 @@ jobs:
         with:
           gradle-version: 8.10.2
 
-      - name: Build native tunnel (hev-socks5-tunnel, MIT)
+      - name: Download hev-socks5-tunnel (MIT)
+        uses: actions/checkout@v5
+        with:
+          repository: heiher/hev-socks5-tunnel
+          ref: 7e0a318bb157b25f660fdf5477b8e89a13097065
+          path: FairuzCloner/hev
+          submodules: recursive
+
+      - name: Build native tunnel
+        working-directory: FairuzCloner/hev
         run: |
-          git init -q hev && cd hev
-          git fetch -q —depth 1 https://github.com/heiher/hev-socks5-tunnel 7e0a318bb157b25f660fdf5477b8e89a13097065
-          git checkout -q FETCH_HEAD
-          git submodule update -q —init —recursive —depth 1
-          # APP_PLATFORM disamakan dengan minSdk 26 (bawaan library: 29)
-          $ANDROID_NDK_LATEST_HOME/ndk-build -j4 \
-            NDK_PROJECT_PATH=. \
-            APP_BUILD_SCRIPT=Android.mk \
-            NDK_APPLICATION_MK=Application.mk \
-            APP_PLATFORM=android-26 \
-            NDK_LIBS_OUT=../app/src/main/jniLibs
+          $ANDROID_NDK_LATEST_HOME/ndk-build -j4 NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_PLATFORM=android-26 NDK_LIBS_OUT=../app/src/main/jniLibs
 
       # Opsional: tanda tangan tetap, agar APK baru bisa menimpa yang lama
       - name: Restore keystore
@@ -48,10 +50,11 @@ jobs:
           fi
 
       - name: Build APK
-        run: gradle assembleDebug —stacktrace
+        working-directory: FairuzCloner
+        run: gradle assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v6
         with:
           name: FairuzCloner-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: FairuzCloner/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
