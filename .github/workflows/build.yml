@@ -1,26 +1,57 @@
 name: Build APK
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -q PahriCloner.zip
+
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
+        with:
+          distribution: temurin
+          java-version: “17”
+
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.10.2" }
-      - name: Build tunnel
-        working-directory: FairuzCloner
+        with:
+          gradle-version: “8.10.2”
+
+      - name: Build native tunnel (hev-socks5-tunnel, MIT)
         run: |
           git init -q hev && cd hev
-          git fetch -q --depth 1 https://github.com/heiher/hev-socks5-tunnel 7e0a318bb157b25f660fdf5477b8e89a13097065
+          git fetch -q —depth 1 https://github.com/heiher/hev-socks5-tunnel 7e0a318bb157b25f660fdf5477b8e89a13097065
           git checkout -q FETCH_HEAD
-          git submodule update -q --init --recursive --depth 1
-          "$ANDROID_NDK_LATEST_HOME/ndk-build" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk NDK_LIBS_OUT=../app/src/main/jniLibs
-      - working-directory: FairuzCloner
-        run: gradle assembleDebug
+          git submodule update -q —init —recursive —depth 1
+          # APP_PLATFORM disamakan dengan minSdk 26 (bawaan library: 29)
+          “$ANDROID_NDK_LATEST_HOME/ndk-build” -j”$(nproc)” \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=Android.mk \
+            NDK_APPLICATION_MK=Application.mk \
+            APP_PLATFORM=android-26 \
+            NDK_LIBS_OUT=../app/src/main/jniLibs
+
+      # Opsional: tanda tangan tetap, agar APK baru bisa menimpa yang lama
+      - name: Restore keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n “$KEYSTORE_BASE64” ]; then
+            mkdir -p ~/.android
+            echo “$KEYSTORE_BASE64” | base64 -d > ~/.android/debug.keystore
+          fi
+
+      - name: Build APK
+        run: gradle assembleDebug —stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: FairuzCloner-apk
-          path: FairuzCloner/app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
